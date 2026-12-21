@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),M=require('../assets/calculations.js');
+const close=(a,b,tol=1e-5)=>assert.ok(Math.abs(a-b)<tol,a+' != '+b);
+assert.equal(M.sample({population:null,confidence:95,margin:5,proportion:50}).n,385);
+assert.equal(M.sample({population:10000,confidence:95,margin:5,proportion:50}).n,370);
+assert.equal(M.sample({population:1,confidence:99,margin:.01,proportion:50}).n,1);
+assert.throws(()=>M.sample({population:0,confidence:95,margin:5,proportion:50}));
+assert.throws(()=>M.sample({population:null,confidence:95,margin:0,proportion:50}));
+const ci=M.interval({successes:60,total:100,confidence:95});close(ci.lower,.5020026);close(ci.upper,.6905987);
+const zero=M.interval({successes:0,total:10,confidence:95});close(zero.lower,0);close(zero.upper,.2775328);
+const all=M.interval({successes:10,total:10,confidence:95});close(all.upper,1);
+assert.throws(()=>M.interval({successes:11,total:10,confidence:95}));
+assert.equal(M.sus(Array(10).fill(3)),50);assert.equal(M.sus([5,1,5,1,5,1,5,1,5,1]),100);assert.equal(M.sus([1,5,1,5,1,5,1,5,1,5]),0);assert.throws(()=>M.sus([5]));
+close(M.response({invited:500,completed:150}),.3);assert.equal(M.response({invited:5,completed:0}),0);assert.equal(M.response({invited:5,completed:5}),1);assert.throws(()=>M.response({invited:0,completed:0}));assert.throws(()=>M.response({invited:5,completed:6}));
+const ab=M.ab({aTotal:1000,aSuccess:100,bTotal:1000,bSuccess:130,confidence:95});close(ab.difference,.03);close(ab.lift,.3);close(ab.p,.0356,.001);assert.equal(ab.significant,true);
+assert.equal(M.ab({aTotal:100,aSuccess:30,bTotal:100,bSuccess:30,confidence:95}).significant,false);
+assert.throws(()=>M.ab({aTotal:100,aSuccess:0,bTotal:100,bSuccess:1,confidence:95}));
+assert.throws(()=>M.ab({aTotal:100,aSuccess:101,bTotal:100,bSuccess:20,confidence:95}));
+console.log('All 23 formula and boundary assertions passed.');
