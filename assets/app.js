@@ -1,15 +1,62 @@
 (function(){
 'use strict';
 const config=window.UXNESS_CONFIG||{},slug=document.body.dataset.tool||'home';
-let analyticsLoaded=false;
-const configured=Boolean(config.umamiScript&&config.umamiWebsiteId&&/^https:\/\//.test(config.umamiScript));
-function preference(){try{return localStorage.getItem('uxness-analytics')}catch{return null}}
-function setPreference(v){try{localStorage.setItem('uxness-analytics',v)}catch{}}
-function loadAnalytics(){if(!configured||analyticsLoaded)return;analyticsLoaded=true;const script=document.createElement('script');script.defer=true;script.src=config.umamiScript;script.dataset.websiteId=config.umamiWebsiteId;if(config.umamiDomains)script.dataset.domains=config.umamiDomains;document.head.appendChild(script)}
-function track(event,tool=slug,placement){try{if(preference()==='yes'&&window.umami&&typeof window.umami.track==='function')window.umami.track(event,{tool,...(placement?{placement}: {})})}catch{}}
+let analyticsLoaded=false,volatilePreference=null;
+const measurementId=String(config.ga4MeasurementId||'').trim().toUpperCase();
+const domain='tools.uxness.in',consentKey='uxness-ga4-analytics-v1',cookiePrefix='uxness_tools';
+const configured=/^G-[A-Z0-9]+$/.test(measurementId)&&location.hostname===domain;
+const disabledKey='ga-disable-'+measurementId;
+const denied={analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'};
+// Only an origin and path are needed. Avoid URLs with query strings or fragments.
+const safeUrl=raw=>{try{const u=new URL(raw);return u.origin+u.pathname}catch{return ''}};
+const pageLocation=location.origin+location.pathname;
+const pageReferrer=safeUrl(document.referrer);
+const allowedTools=new Set(['home','sample-size-calculator','confidence-interval-calculator','sus-calculator','survey-response-rate-calculator','ab-testing-calculator','about','privacy']);
+const allowedEvents=new Set(['tool_card_click','calculator_start','calculation_complete','copy_result','article_click','resource_click','related_tool_click']);
+const allowedPlacements=new Set(['homepage','sidebar','recommended']);
+function preference(){try{return localStorage.getItem(consentKey)||volatilePreference}catch{return volatilePreference}}
+function setPreference(v){volatilePreference=v;try{localStorage.setItem(consentKey,v)}catch{}}
+function loadAnalytics(){
+ if(!configured||analyticsLoaded||preference()!=='yes')return;
+ analyticsLoaded=true;window[disabledKey]=false;
+ window.dataLayer=window.dataLayer||[];
+ window.gtag=function(){window.dataLayer.push(arguments)};
+ const g=window.gtag;
+ g('consent','default',denied);
+ g('consent','update',{...denied,analytics_storage:'granted'});
+ g('js',new Date());
+ g('config',measurementId,{
+  send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,
+  cookie_domain:domain,cookie_prefix:cookiePrefix,cookie_path:'/',cookie_expires:15552000,cookie_update:false,
+  cookie_flags:'SameSite=Lax;Secure',page_location:pageLocation,page_referrer:pageReferrer
+ });
+ g('event','page_view',{send_to:measurementId,page_location:pageLocation,page_referrer:pageReferrer});
+ const script=document.createElement('script');script.async=true;
+ script.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(measurementId);
+ document.head.appendChild(script);
+}
+function deleteAnalyticsCookies(){
+ // Remove only UXness Tools' own prefixed cookies, never the main site's cookies.
+ for(const entry of document.cookie.split(';')){
+  const name=entry.split('=')[0].trim();
+  if(!name.startsWith(cookiePrefix+'_')&&!name.startsWith('_'+cookiePrefix+'_'))continue;
+  document.cookie=name+'=; Max-Age=0; Path=/; Secure; SameSite=Lax';
+  document.cookie=name+'=; Max-Age=0; Path=/; Domain='+domain+'; Secure; SameSite=Lax';
+ }
+}
+function track(event,tool=slug,placement){
+ if(!configured||!analyticsLoaded||preference()!=='yes'||!allowedEvents.has(event)||!allowedTools.has(tool))return;
+ try{window.gtag('event',event,{send_to:measurementId,tool,page_location:pageLocation,page_referrer:pageReferrer,...(allowedPlacements.has(placement)?{placement}:{})})}catch{}
+}
 const banner=document.getElementById('analytics-consent');
 const prefBtn=document.getElementById('analytics-preferences');
-if(configured){prefBtn.hidden=false;banner.hidden=preference()!==null;if(preference()==='yes')loadAnalytics();prefBtn.addEventListener('click',()=>{banner.hidden=false;banner.querySelector('button').focus()});banner.querySelector('[data-accept]').addEventListener('click',()=>{setPreference('yes');banner.hidden=true;loadAnalytics();prefBtn.focus()});banner.querySelector('[data-decline]').addEventListener('click',()=>{setPreference('no');banner.hidden=true;if(analyticsLoaded)location.reload();else prefBtn.focus()})}
+if(configured){
+ window[disabledKey]=preference()!=='yes';prefBtn.hidden=false;banner.hidden=preference()!==null;
+ if(preference()==='yes')loadAnalytics();
+ prefBtn.addEventListener('click',()=>{banner.hidden=false;banner.querySelector('button').focus()});
+ banner.querySelector('[data-accept]').addEventListener('click',()=>{setPreference('yes');banner.hidden=true;loadAnalytics();prefBtn.focus()});
+ banner.querySelector('[data-decline]').addEventListener('click',()=>{setPreference('no');window[disabledKey]=true;banner.hidden=true;deleteAnalyticsCookies();if(analyticsLoaded)location.reload();else prefBtn.focus()});
+}
 document.querySelectorAll('[data-track]').forEach(a=>a.addEventListener('click',()=>track(a.dataset.track,a.dataset.targetTool||slug,a.dataset.placement)));
 const form=document.querySelector('[data-calculator]');if(!form)return;
 const result=document.getElementById('result'),value=document.getElementById('result-value'),detail=document.getElementById('result-detail'),msg=document.getElementById('form-message'),copy=document.getElementById('copy-result'),copyStatus=document.getElementById('copy-status');

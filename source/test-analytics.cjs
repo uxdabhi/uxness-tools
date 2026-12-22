@@ -1,0 +1,37 @@
+'use strict';
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const code=fs.readFileSync(path.join(__dirname,'../assets/app.js'),'utf8');
+const id='G-TESTMOCK123',key='uxness-ga4-analytics-v1';
+function run({hostname='tools.uxness.in',idValue=id,stored=null}={}){
+ const handlers={},pushes=[],cookies=[],scripts=[];
+ const control=(name)=>({hidden:true,focus(){},addEventListener(t,fn){handlers[name+':'+t]=fn}});
+ const accept=control('accept'),decline=control('decline'),prefBtn=control('pref'),link=control('link');
+ link.dataset={track:'tool_card_click',targetTool:'sus-calculator',placement:'homepage'};
+ const banner={hidden:true,querySelector(s){return s==='[data-accept]'?accept:decline}};
+ const store=new Map(stored===null?[]:[[key,stored]]);
+ const location={hostname,origin:'https://'+hostname,pathname:'/',search:'?doNotSend=PRIVATE',hash:'#PRIVATE',reload(){pushes.push('reload')}};
+ const document={body:{dataset:{tool:'home'}},referrer:'https://example.com/page?private=SECRET',head:{appendChild(s){scripts.push(s)}},createElement(){return {}},querySelectorAll(){return [link]},querySelector(){return null},getElementById(s){return s==='analytics-consent'?banner:prefBtn},get cookie(){return 'uxness_tools_ga=1; _ga=other-site'},set cookie(v){cookies.push(v)}};
+ const window={UXNESS_CONFIG:{ga4MeasurementId:idValue}};
+ const sandbox={window,document,location,URL,localStorage:{getItem(k){return store.get(k)||null},setItem(k,v){store.set(k,v)}}};
+ vm.runInNewContext(code,sandbox);
+ return {window,handlers,scripts,cookies,banner,prefBtn,store,pushes,events(){return Array.from(window.dataLayer||[],r=>Array.from(r))}};
+}
+let r=run();assert.equal(r.scripts.length,0);assert.equal(r.banner.hidden,false);assert.equal(r.window['ga-disable-'+id],true);
+r.handlers['link:click']();assert.equal(r.events().length,0);
+r.handlers['accept:click']();assert.equal(r.scripts.length,1);assert.equal(r.store.get(key),'yes');assert.equal(r.window['ga-disable-'+id],false);
+assert.equal(r.events()[0][0],'consent');assert.equal(r.events()[0][2].analytics_storage,'denied');
+assert.equal(r.events()[1][2].analytics_storage,'granted');assert.equal(r.events()[1][2].ad_storage,'denied');
+assert.equal(r.events()[3][2].cookie_domain,'tools.uxness.in');assert.equal(r.events()[3][2].allow_google_signals,false);
+assert.equal(r.events()[4][1],'page_view');assert.equal(r.events()[4][2].page_location,'https://tools.uxness.in/');
+assert.equal(r.events()[4][2].page_referrer,'https://example.com/page');assert(!JSON.stringify(r.events()).includes('PRIVATE'));assert(!JSON.stringify(r.events()).includes('SECRET'));
+r.handlers['link:click']();assert.equal(r.events().at(-1)[1],'tool_card_click');assert.equal(r.events().at(-1)[2].tool,'sus-calculator');
+r.handlers['decline:click']();assert.equal(r.window['ga-disable-'+id],true);assert.equal(r.store.get(key),'no');assert.deepEqual(r.pushes,['reload']);assert(r.cookies.every(c=>c.startsWith('uxness_tools_ga=')));
+const n=r.events().length;r.handlers['link:click']();assert.equal(r.events().length,n);
+r=run({stored:'no'});assert.equal(r.scripts.length,0);assert.equal(r.banner.hidden,true);
+r=run({stored:'yes'});assert.equal(r.scripts.length,1);assert.equal(r.banner.hidden,true);
+r=run({hostname:'uxdabhi.github.io',stored:'yes'});assert.equal(r.scripts.length,0);assert.equal(r.prefBtn.hidden,true);
+r=run({idValue:'',stored:'yes'});assert.equal(r.scripts.length,0);assert.equal(r.prefBtn.hidden,true);
+console.log('GA4 mocked consent and event checks passed: no tag before opt-in, correct host and cookie namespace, sanitized URLs, explicit event, opt-out and blank ID.');

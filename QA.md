@@ -6,4 +6,6 @@
 - Browser smoke-test outputs: sample size 370 at N=10,000; Wilson CI 50.20%–69.06% at 60/100; SUS 50.0/100 for all neutral ratings; survey response rate 30%; A/B test significant with 30% relative lift (A 10%, B 13%, p≈0.0355).
 - Reset hides result; Copy result button reported success, but the cloud-browser clipboard read did not independently confirm the copied text. Retest clipboard on the published HTTPS site.
 - Responsive CSS has 850px and 580px breakpoints. A true mobile-viewport and full keyboard/accessibility audit remain outstanding.
-- Remaining release gates: owner brand, copy and methodology review, mobile and clipboard checks, Umami website configuration and real end-to-end analytics verification, production DNS and HTTPS, Search Console.
+- Remaining release gates: owner brand, copy and methodology review, mobile and clipboard checks, owner verification of the GA4 stream ID, actual end-to-end analytics verification, mobile and clipboard checks, Search Console. Production DNS and HTTPS were configured by the owner and the site was accessible.
+- GA4 update: mocked tests passed for opt-in loading, host restriction, sanitized URL parameters, custom events, withdrawal and deletion scope. Actual Google tag network requests and reporting require a configured Measurement ID and testing on the deployed site.
+- Measurement ID G-5B7WS737B5 was taken from the owner-provided Google tag screen; the selected destination must be confirmed as the tools.uxness.in web stream before launch.
